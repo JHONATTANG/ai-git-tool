@@ -1,0 +1,8 @@
+{
+    "git_present": true,
+    "branches": [
+        "* main",
+        "feature/login",
+        "bugfix/typo"
+    ]
+}

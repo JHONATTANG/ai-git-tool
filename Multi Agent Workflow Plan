@@ -1,0 +1,97 @@
+# 🚀 Plan de Flujo de Trabajo Multi-Agente: Git Deployment AI Assistant
+
+A continuación se presenta la arquitectura detallada y el plan de ejecución para la herramienta de consola impulsada por IA. Este diseño cumple con restricciones de seguridad, es ejecutable en Bash/Windows y está modularizado para soportar un ecosistema dinámico de agentes y habilidades.
+
+---
+
+## 🏗️ A. Tabla de Tareas Multi-Agente (Flujo Principal)
+
+Se han diseñado **15 tareas principales** que orquestan el comportamiento del sistema, garantizando seguridad, eficiencia y escalabilidad.
+
+| ID | Nombre de la Tarea | Descripción | Agente Responsable | Entradas | Salidas | Dependencias | Tipo de Ejecución |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **T01** | **Análisis de Comando CLI** | Intercepta el comando, extrae el prompt en lenguaje natural (NL) o flags adicionales (ej. `--add-skill`). | *CLI Builder Agent* | Comando crudo (argv), flags | Intención del usuario, ruta del repo | Ninguna | Secuencial |
+| **T02** | **Validación de Entorno** | Verifica variables de entorno (`.env`), permisos del sistema y protege credenciales (API Keys). | *Security & Secrets Agent* | Ruta del repo, variables de entorno | Tokens validados, estado de permisos | T01 | Secuencial |
+| **T03** | **Escaneo de Repositorio** | Identifica el `git status`, archivos modificados, agregados y eliminados. | *Repository Scanner Agent* | Ruta del repo local | Archivos modificados (lista y difs) | T02 | **Paralelo** |
+| **T04** | **Inteligencia de Ramas** | Analiza ramas disponibles, rama actual, ramas remotas y políticas de protección. | *Branch Intelligence Agent* | Ruta del repo local | Contexto de ramas, sugerencia de destino | T02 | **Paralelo** |
+| **T05** | **Auditoría de Secretos** | Escanea los diffs de código para prevenir la fuga de claves, contraseñas y tokens. | *Security & Secrets Agent* | Diffs de archivos (T03) | Reporte de vulnerabilidades / Bloqueo | T03 | **Paralelo** |
+| **T06** | **Análisis de Impacto en BD** | Detecta si los cambios involucran migraciones SQL, esquemas, ORM o scripts de bases de datos. | *Database Impact Analyzer* | Diffs de archivos (T03) | Alerta de despliegue de base de datos | T03 | **Paralelo** |
+| **T07** | **Orquestación de Contexto** | Cruza el prompt del usuario con el estado del repositorio y las métricas de seguridad para crear el "Contexto Maestro". | *Project Architect Agent* | Prompt de usuario, Salidas de T03 a T06 | Contexto Maestro Consolidado | T03, T04, T05, T06 | Secuencial |
+| **T08** | **Generación de Commit** | Usa el Contexto Maestro para redactar un mensaje de commit óptimo basado en Conventional Commits. | *Commit Generator Agent* | Contexto Maestro | Mensaje de commit propuesto | T07 | **Paralelo** |
+| **T09** | **Evaluación de Riesgos** | Determina la criticidad del despliegue (Bajo, Medio, Alto) con base en qué archivos (core vs docs) se modificaron. | *Git Analysis Agent* | Contexto Maestro | Nivel de riesgo, alertas de revisión | T07 | **Paralelo** |
+| **T10** | **Estrategia GitHub** | Determina si se requiere PR, asignación de revisores, y plan de integración hacia GitHub. | *GitHub Integration Agent* | Contexto Maestro, Salida de T04 | Guía de despliegue en GitHub | T07 | **Paralelo** |
+| **T11** | **Formateo de Salida CLI** | Aggrega y formatea las sugerencias de T08, T09, T10 para imprimirlas en una terminal amigable. | *CLI Builder Agent* | Sugerencias (T08, T09, T10, T06) | Vista de UI en terminal renderizada | T08, T09, T10 | Secuencial |
+| **T12** | **Registro de Auditoría** | Guarda de forma segura los logs del análisis, los cambios detectados y la recomendación dada, ofuscando PII o secrets. | *Logging & Audit Agent* | Salida final, Diffs (sin secretos) | Archivo de log actualizado | T11 | **Paralelo** (Post-Render) |
+| **T13** | **Gestión de Skills AI** | Evalúa el comando `--add-skill`, descarga o inyecta dinámicamente nuevos prompts o capacidades al sistema base. | *Skill Enhancement Agent* | String del nuevo skill propuesto | Nuevo módulo/skill inyectado | T01 | Condicional |
+| **T14** | **Actualización de Docs** | Si los cambios son grandes, sugiere modificaciones al README o arquitectura. | *Documentation Agent* | Contexto Maestro (T07) | Sugerencia de docs actualizados | T07 | Condicional |
+| **T15** | **Empaquetado y Build** | Tarea de CI local: envuelve la aplicación Python en un ejecutable usando PyInstaller o similar. | *Packaging Agent* | Código fuente de la CLI | Binario (`.exe`/binario Linux) | N/A | Condicional (Independiente) |
+
+---
+
+## 🔀 B. Flujo de Ejecución y Paralelismo
+
+La arquitectura está diseñada orientada a eventos, minimizando profundamente el tiempo de procesamiento bloqueante en CLI:
+
+1. **Ruta Crítica (Bloque Secuencial Inicial):** 
+   El flujo comienza comprobando la validez del estado actual (`T01` CLI ➔ `T02` Seguridad). Si no hay permisos o faltan claves en el `.env`, se detiene de inmediato.
+2. **Abanico de Recolección de Datos (Ejecución en Nivel 1 Paralelo):** 
+   Con el entorno validado, el escáner de archivos (`T03`) y analizador de ramas (`T04`) corren al unísono. Inmediatamente despues, el análisis de secretos (`T05`) y evaluación de bases de datos (`T06`) analizan en paralelo los resultados de T03.
+3. **El Cuello de Botella Inteligente (Cruce Secuencial):** 
+   `T07` es la consolidación. El Arquitecto debe tener todos los datos locales listos antes de ejecutar la llamada más cara en procesamiento a un LLM.
+4. **Abanico de Generación (Ejecución en Nivel 2 Paralelo):** 
+   A partir del contexto unificado de T07, se lanzan 3 agentes LLM/híbridos simultáneamente: Mensaje de commit (`T08`), Riesgo (`T09`), y Guía de GitHub (`T10`).
+5. **Cierre e Hilos Secundarios:** 
+   El resultado es mostrado por `T11`. Despúes (o de forma asincrónica), ocurren las actualizaciones de logs (`T12`) para asegurar un rastro inmutable sin bloquear que la terminal termine su proceso y devuelva el control al usuario.
+
+---
+
+## 📂 C. Estructura de Proyecto Sugerida
+
+El desarrollo seguirá buenas prácticas para aplicaciones en Python, facilitando tanto el uso directo del código como la distribución binaria:
+
+```text
+/git-ai-deploy-assistant
+├── /agents                  # Agentes núcleo implementados con IA (ej. LangChain/CrewAI/AutoGen)
+│   ├── architect.py
+│   ├── git_analysis.py
+│   ├── branch_intelligence.py
+│   ├── db_analyzer.py
+│   └── ...
+├── /cli                     # Módulo principal para Bash y Windows terminal (usando Typer/Click)
+│   ├── main.py              # Punto de entrada
+│   └── views.py             # Renderizado en terminal (ej. Rich)
+├── /core                    # Configuraciones principales, carga de variables, singletons
+├── /git                     # Scripts de interacción e instanciación local (GitPython)
+├── /github                  # Integración remota y guías (PyGithub)
+├── /logs                    # Gestor de auditorías
+├── /security                # Capa estricta: regex para claves, validación de .env y ofuscado
+├── /skills                  # Directorio de plugins dinámicos. Extensiones JSON/Python inyectadas (T13)
+├── /tests                   # Pytest: unit / intergration
+├── pyproject.toml           # Dependencias de Poetry (recomendado)
+├── run.sh                   # Helper de inicio Linux
+└── package.py               # Script (Agent Packaging) para construir distribuciones con PyInstaller
+```
+
+---
+
+## 📄 D. Archivos Markdown Requeridos
+
+La documentación del sistema es fundamental e incorporará directrices técnicas y para usuarios constructores.
+
+*   `README.md`: Instrucciones de entrada, instalación, pre-requisitos, ejemplos de uso del CLI.
+*   `ARCHITECTURE.md`: Documento de diseño interno, mapeo de los flujos mostrados aquí, justificaciones de la separación por agentes.
+*   `AGENTS.md`: Diccionario de los agentes disponibles en el sistema, qué entradas procesan, y modelos IA recomendados para cada uno.
+*   `SECURITY.md`: Acuerdos de manejo de datos. Dettalla las políticas de Zero Trust, reglas de que **no se envían diffs con potenciales secretos a LLMs remotos**, y cómo configurar las protecciones de `.env` locales de manera apropiada.
+*   `WORKFLOW.md`: Instruye a los contribuyentes de cómo manejar sus propios repositorios utilizando la propia herramienta.
+*   `CLI_USAGE.md`: Referencia técnica exhaustiva de los comandos disponibles, flags, y la sintaxis para agregar `custom-skills`.
+
+---
+
+## 🔮 E. Mejoras Futuras y Escalado
+
+Para mantener el software competitivo e invertir en metodologías DevOps reales, se propone:
+
+1. **Auto-Correción (Self-Healing):** Que la CLI no solo sugiera acciones o identifique ramas, sino que permita al usuario presionar `Y` para autorizar a un Agente Ejecutor que repare variables o haga el git push interactivo completo (Agente "Copiloto de CLI").
+2. **Reversión de Cambios Asistida por IA (Rollback Intelligence):** Capacidad para escanear logs antiguos vía y recomendar qué hashes de git revertir ante pánicos en producción.
+3. **Memoria y Contexto a Largo Plazo:** Incorporar una base de datos vectorial local (ej. ChromaDB embebida o SQLite-vss) para que el asistente "recuerde" peculiaridades de la arquitectura de la organización en prompts futuros.
+4. **Soporte Ágil Extendido:** Integrar validación nativa con tickets de Jira/Linear en los Commits Sugeridos, asegurando que estén debidamente hilados al tablero del sprint.

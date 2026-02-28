@@ -1,0 +1,14 @@
+{
+    "status": "SUCCESS",
+    "project_path": "C:\\projects\\personalprojects\\deploy-bot",
+    "languages": {
+        "Markdown": 57.89,
+        "Python": 31.58,
+        "JSON": 10.53
+    },
+    "framework_files_detected": [],
+    "critical_files": [
+        "README.md"
+    ],
+    "detected_modules": {}
+}

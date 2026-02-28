@@ -1,0 +1,54 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Project Activity Log Schema",
+  "description": "Schema para el sistema de auditoría del Activity-Logger",
+  "type": "object",
+  "properties": {
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Fecha y hora del evento en formato ISO 8601"
+    },
+    "project_path": {
+      "type": "string",
+      "description": "Ruta del proyecto analizado o modificado"
+    },
+    "operation": {
+      "type": "string",
+      "enum": [
+        "commit sugerido",
+        "push",
+        "pull",
+        "cherry-pick",
+        "branch change",
+        "deploy"
+      ],
+      "description": "El tipo de operación realizada"
+    },
+    "branch": {
+      "type": "string",
+      "description": "Rama en la que se realizó la operación"
+    },
+    "commit_message": {
+      "type": "string",
+      "description": "El mensaje del commit sugerido o aplicado"
+    },
+    "user_prompt": {
+      "type": "string",
+      "description": "El prompt o instrucción ingresada por el usuario"
+    },
+    "ai_summary": {
+      "type": "string",
+      "description": "Resumen generado por el agente acerca de la acción"
+    }
+  },
+  "required": [
+    "timestamp",
+    "project_path",
+    "operation",
+    "branch",
+    "commit_message",
+    "user_prompt",
+    "ai_summary"
+  ]
+}
